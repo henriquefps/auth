@@ -1,0 +1,11 @@
+// @henriquefps/auth, the Worker side (no React). See README.md.
+export { createAuth, LINK_TTL_MS, type Auth, type AuthConfig, type AuthHooks, type Signed } from './auth.ts'
+export type { AuthDeps, AuthEnv, User, UserRole } from './types.ts'
+export type { Brand, EmailConfig, EmailLang, EmailMessage, EmailSender, InviteText, MagicLinkText, Template, TemplateInput } from './email.ts'
+export { EmailRefusedError, inviteMessage, magicLinkMessage, ResendEmailSender } from './email.ts'
+export { crossSiteRefusal } from './http.ts'
+export { safeNextPath, blockedNextFor, BLOCKED_NEXT, DEFAULT_SIGN_IN_PATH } from './next-path.ts'
+export { normalizeEmail, isAdmin } from './users.ts'
+export { createJwksCache } from './jwt.ts'
+export type { Session, SessionMethod } from './sessions.ts'
+export type { SignupPolicy } from './settings.ts'

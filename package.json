@@ -1,0 +1,40 @@
+{
+  "name": "@henriquefps/auth",
+  "version": "0.2.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Sign-in for Cloudflare Workers apps: Google via Firebase, magic link via Resend, D1 sessions, invites, user admin and React pages. Code only: each app keeps its own D1.",
+  "engines": { "node": ">=22.18" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./web": "./web/index.ts",
+    "./migrations/*": "./migrations/*"
+  },
+  "files": ["src", "web", "migrations", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json"
+  },
+  "peerDependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "firebase": "^12.0.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@phosphor-icons/react": { "optional": true },
+    "firebase": { "optional": true },
+    "react": { "optional": true }
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/workers-types": "5.20261129.1",
+    "@phosphor-icons/react": "2.1.10",
+    "@types/react": "19.3.3",
+    "firebase": "12.19.0",
+    "react": "19.3.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
+  }
+}
