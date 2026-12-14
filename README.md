@@ -22,7 +22,7 @@ Each feature stays off, and fails closed, until its secret is set.
 Install it as a git dependency pinned to a tag:
 
 ```json
-"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.2.0" }
+"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.3.0" }
 ```
 
 `npm install` and `npm ci` need no token. The package ships its TypeScript source (no build step): the app's
@@ -86,7 +86,7 @@ const google = { config: firebaseConfig, proxiedHosts: ['example.com'] }
   <p className="text-sm text-muted-foreground">What we keep, terms…</p>
 </SignInPage>                                          {/* /sign-in */}
 <LinkPage appName="Example" />                         {/* /sign-in/link */}
-<RefusedPage appName="Example" reason="not_invited" /> {/* /sign-in/not-invited; reason="account_disabled": /sign-in/disabled */}
+<RefusedPage appName="Example" reason="not_invited" /> {/* notInvitedPath; reason="account_disabled": disabledPath */}
 <InterestPage appName="Example" />                     {/* /sign-in/interest */}
 <AccountActions before={forgetPushDevice} />           {/* profile: sign out everywhere, delete my account */}
 <AdminUsers me={user.id} />  <AdminAccess />           {/* the app's admin page */}
@@ -104,12 +104,19 @@ createAuth({
   appName: 'Example',                 // the name people read in e-mails
   firebaseProjectId: 'example-project', // omit: no Google, no /__/auth proxy
   signInPath: '/sign-in',             // default; magic links go to <signInPath>/link, invites to <signInPath>?email=
+  notInvitedPath: '/sign-in/not-invited', // default <signInPath>/not-invited: the `to` of a 403 not_invited
+  disabledPath: '/sign-in/disabled',  // default <signInPath>/disabled: the `to` of a 403 account_disabled
   interest: true,                     // default; false turns off POST /api/interest and the admin's list
   devEmail: 'dev@example.com',        // the localhost-only dev sign-in's default account
   email: {
     from: 'Example <login@example.com>', // default: "<appName> <login@<APP_ORIGIN host>>"; EMAIL_FROM wins when set
     lang: 'en',                       // default; 'pt-BR' is built in. Invites always use it; magic links follow Accept-Language
-    brand: { color: '#0f766e', logoUrl: 'https://example.com/icon-192.png' }, // default: neutral grey, no logo
+    brand: {
+      color: '#0f766e',               // buttons and eyebrow; default a neutral dark grey
+      logoUrl: 'https://example.com/icon-192.png', // default: a rounded square in the brand colour
+      textColor: '#18181b', mutedColor: '#52525b', borderColor: '#e4e4e7', backgroundColor: '#f4f4f5', // defaults (hex)
+      fontFamily: "Inter, 'Helvetica Neue', sans-serif", // default: the system UI fonts
+    },
     magicLinkText: { en: { footer: 'Example · example.com' } },
     inviteText: { en: { points: ['Keep your notes.', 'Find everything in one place.'] } },
     // magicLinkTemplate / inviteTemplate: ({ to, url, lang, appName, brand, text }) => ({ subject, text, html })
@@ -145,9 +152,16 @@ domains, and `https://<domain>/__/auth/handler` as an OAuth redirect URI; route 
 ### Web components
 
 Every component takes `lang` (`en` default, or `pt-BR`) and `copy` (any of its strings, see `web/copy.ts`). The sign-in
-pages take `signInPath` (default `/sign-in`, the same as the Worker's) and `blockedNext` (first path segments `?next=`
-may not go to; default `blockedNextFor(signInPath)`: the sign-in path's, `api`, `__`, `cdn-cgi`). Google takes
-`languageCode` (default `en`).
+pages take `signInPath` (default `/sign-in`), `notInvitedPath` and `disabledPath` (defaults `<signInPath>/not-invited`
+and `<signInPath>/disabled`), all three the same as the Worker's, and `blockedNext` (first path segments `?next=` may
+not go to; default `blockedNextFor(signInPath, notInvitedPath, disabledPath)`: those paths', `api`, `__`, `cdn-cgi`).
+Google takes `languageCode` (default `en`).
+
+`SignInPage`, `InterestForm` and `InterestPage` take `turnstileTheme`: `light` (default), `dark` or `auto` (follows the
+browser). `InterestForm`'s `copy.privacy` may be a React node, e.g. a link to the app's privacy page.
+
+Removing an invite or a waiting-list entry (`AdminAccess`) and signing out everywhere (`AccountActions`) ask for a
+confirmation first; deleting the account asks for the account's e-mail.
 
 The pages render one card that fills a flex column: put them in the app's public layout, or in a
 `min-h-dvh flex flex-col` wrapper.
@@ -189,7 +203,7 @@ Worker (`@henriquefps/auth`, no React):
 - **Admin**: people (paged, disable / enable), invites (add, remove, send the invite e-mail), the interest list
   (invite, remove), the policy, the daily e-mail cap and an audit log.
 - **Account**: `GET /api/me`, sign out everywhere, delete my account.
-- **E-mails** per app: name, sender, language, brand colour, logo, any string, or the whole template (HTML and text).
+- **E-mails** per app: name, sender, language, brand colour, neutral palette, font, logo, any string, or the whole template (HTML and text).
 
 Web (`@henriquefps/auth/web`, React 19 + Tailwind):
 `SignInPage`, `LinkPage`, `RefusedPage`, `InterestForm`, `InterestPage`, `AccountActions`, `AdminUsers`,
@@ -209,7 +223,7 @@ Web (`@henriquefps/auth/web`, React 19 + Tailwind):
 | `auth.signOutEverywhereStatements(db, userId)` | for the app's own batches |
 | `auth.scheduled(env)` | the cron's part |
 | `safeNextPath(raw, blocked?)` | `?next=` normalised |
-| `blockedNextFor(signInPath?)` | the default `blocked` list for a sign-in path (`BLOCKED_NEXT` is the one for `/sign-in`) |
+| `blockedNextFor(signInPath?, ...paths)` | the default `blocked` list for a sign-in path and the refusal paths (`BLOCKED_NEXT` is the one for `/sign-in`) |
 
 Routes it answers (mount the app's own route of the same path *before* `auth.handle` to replace one):
 
@@ -227,7 +241,8 @@ Routes it answers (mount the app's own route of the same path *before* `auth.han
 | `GET /api/admin/interest` · `POST /api/admin/interest/:id/invite` · `DELETE /api/admin/interest/:id` | admin |
 | `PUT /api/admin/settings` (`signupPolicy`, `magicLinkDailyCap`) · `GET /api/admin/actions` | admin |
 
-Errors are `{ code, message }` with the HTTP status.
+Errors are `{ code, message }` with the HTTP status. A refused sign-in (403 `not_invited` or `account_disabled`) also
+has `to`, the app's page for it (`notInvitedPath` / `disabledPath`).
 
 ## Develop
 
@@ -237,7 +252,7 @@ npm run typecheck
 npm test          # inside workerd, with a local D1 and the migrations applied
 ```
 
-Tag a release only after its pull request is merged: `git tag v0.2.0 && git push origin v0.2.0`.
+Tag a release only after its pull request is merged: `git tag v0.3.0 && git push origin v0.3.0`.
 
 ## License
 

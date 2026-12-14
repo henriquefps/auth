@@ -4,7 +4,7 @@ import { EnvelopeSimpleIcon, TrashIcon, UserPlusIcon } from '@phosphor-icons/rea
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Answer } from './client.ts'
 import { adminCopy, type AdminCopy, type Lang } from './copy.ts'
-import { button, cx, input, Problem, spinner } from './ui.tsx'
+import { button, Confirm, cx, input, Problem, spinner } from './ui.tsx'
 
 export interface AdminProps { lang?: Lang; copy?: Partial<AdminCopy> }
 
@@ -98,6 +98,8 @@ export function AdminAccess(props: AdminProps & { interest?: boolean }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [cap, setCap] = useState('')
+  /** The remove button pressed, waiting for its confirmation (`rm-<id>` or `intrm-<id>`). */
+  const [confirming, setConfirming] = useState<string | null>(null)
   const showInterest = props.interest !== false
 
   const load = useCallback(async () => {
@@ -171,9 +173,13 @@ export function AdminAccess(props: AdminProps & { interest?: boolean }) {
                     {busy === `mail-${i.id}` ? spinner : <EnvelopeSimpleIcon />}{i.emailCount ? C.resend : C.sendEmail}
                   </button>
                 )}
-                <button type="button" className={button.small} aria-label={`${C.remove} ${i.email}`} disabled={busy === `rm-${i.id}`} onClick={() => act(`rm-${i.id}`, () => api('DELETE', `/api/admin/invites/${i.id}`))}>
+                <button type="button" className={button.small} aria-label={`${C.remove} ${i.email}`} disabled={busy === `rm-${i.id}`} onClick={() => setConfirming(`rm-${i.id}`)}>
                   <TrashIcon />
                 </button>
+                {confirming === `rm-${i.id}` && (
+                  <Confirm text={C.removeInvite(i.email)} confirm={C.remove} cancel={C.cancel} busy={busy === `rm-${i.id}`} onCancel={() => setConfirming(null)}
+                    onConfirm={() => act(`rm-${i.id}`, () => api('DELETE', `/api/admin/invites/${i.id}`)).then(() => setConfirming(null))} />
+                )}
               </li>
             ))}
           </ul>
@@ -193,9 +199,13 @@ export function AdminAccess(props: AdminProps & { interest?: boolean }) {
                   <button type="button" className={button.small} disabled={busy === `int-${s.id}`} onClick={() => act(`int-${s.id}`, () => api('POST', `/api/admin/interest/${s.id}/invite`, { sendEmail: true }))}>
                     {busy === `int-${s.id}` ? spinner : <UserPlusIcon />}{C.invite}
                   </button>
-                  <button type="button" className={button.small} aria-label={`${C.remove} ${s.email}`} disabled={busy === `intrm-${s.id}`} onClick={() => act(`intrm-${s.id}`, () => api('DELETE', `/api/admin/interest/${s.id}`))}>
+                  <button type="button" className={button.small} aria-label={`${C.remove} ${s.email}`} disabled={busy === `intrm-${s.id}`} onClick={() => setConfirming(`intrm-${s.id}`)}>
                     <TrashIcon />
                   </button>
+                  {confirming === `intrm-${s.id}` && (
+                    <Confirm text={C.removeInterest(s.email)} confirm={C.remove} cancel={C.cancel} busy={busy === `intrm-${s.id}`} onCancel={() => setConfirming(null)}
+                      onConfirm={() => act(`intrm-${s.id}`, () => api('DELETE', `/api/admin/interest/${s.id}`)).then(() => setConfirming(null))} />
+                  )}
                 </li>
               ))}
             </ul>

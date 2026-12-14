@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, authConfig, googleIdToken, googleRedirectResult, hasSession, nextPath, POPUP_CLOSED, preloadGoogle, type Answer, type GoogleSetup, type PublicConfig } from './client.ts'
 import { blockedNextFor, DEFAULT_SIGN_IN_PATH } from '../src/next-path.ts'
 import { signInCopy, type Lang, type SignInCopy } from './copy.ts'
-import { AuthCard, button, cx, Heading, input, looksLikeEmail, Problem, spinner, useTurnstile } from './ui.tsx'
+import { AuthCard, button, cx, Heading, input, looksLikeEmail, Problem, spinner, useTurnstile, type TurnstileTheme } from './ui.tsx'
 
 export interface SignInProps {
   appName: string
@@ -14,13 +14,18 @@ export interface SignInProps {
   copy?: Partial<SignInCopy>
   /** Google sign-in; omit to show the e-mail form only. */
   google?: GoogleSetup
-  /** The sign-in path of the app (default /sign-in): the refusal pages live under it. */
+  /** The sign-in path of the app (default /sign-in). */
   signInPath?: string
+  /** The refusal pages (defaults <signInPath>/not-invited and <signInPath>/disabled): the same as the Worker's. */
+  notInvitedPath?: string
+  disabledPath?: string
+  /** The Turnstile widget's theme (default light). */
+  turnstileTheme?: TurnstileTheme
   /** Where "I want an account" goes while sign-up is invite-only (omit to hide it). */
   interestHref?: string
   /** A contact address for the refusal pages. */
   contactEmail?: string
-  /** First path segments ?next= may not go to (default: the sign-in path's, api, __, cdn-cgi). */
+  /** First path segments ?next= may not go to (default: the sign-in path's, the refusal paths', api, __, cdn-cgi). */
   blockedNext?: readonly string[]
   /** Below the form, inside the card: what the app keeps, terms, anything the app needs. */
   children?: ReactNode
@@ -28,7 +33,8 @@ export interface SignInProps {
 
 const useCopy = (p: SignInProps) => ({ ...signInCopy(p.appName, p.lang ?? 'en'), ...p.copy })
 const signInPathOf = (p: SignInProps) => p.signInPath ?? DEFAULT_SIGN_IN_PATH
-const refusalPath = (p: SignInProps, code: string | null) => `${signInPathOf(p)}/${code === 'account_disabled' ? 'disabled' : 'not-invited'}`
+const refusalPath = (p: SignInProps, code: string | null) =>
+  code === 'account_disabled' ? p.disabledPath ?? `${signInPathOf(p)}/disabled` : p.notInvitedPath ?? `${signInPathOf(p)}/not-invited`
 
 function emailError(r: Answer, S: SignInCopy): string {
   if (r.code === 'invalid_email') return S.invalidEmail
@@ -46,7 +52,7 @@ export function SignInPage(props: SignInProps) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const go = () => location.replace(nextPath(props.blockedNext ?? blockedNextFor(signInPathOf(props))))
+  const go = () => location.replace(nextPath(props.blockedNext ?? blockedNextFor(signInPathOf(props), props.notInvitedPath, props.disabledPath)))
 
   async function finishGoogle(idToken: string) {
     setBusy(true)
@@ -108,7 +114,7 @@ export function SignInPage(props: SignInProps) {
           </div>
         </>
       )}
-      <EmailForm S={S} lang={props.lang ?? 'en'} siteKey={config?.turnstileSiteKey ?? null} onSent={setSentTo} />
+      <EmailForm S={S} lang={props.lang ?? 'en'} theme={props.turnstileTheme} siteKey={config?.turnstileSiteKey ?? null} onSent={setSentTo} />
       {config?.devSignIn && (
         <div className="flex flex-col gap-2 rounded-lg border border-dashed p-3">
           <p className="eyebrow">{S.devTitle}</p>
@@ -132,11 +138,11 @@ export function prefillEmail(search: string): string {
   return v.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(v) ? v : ''
 }
 
-function EmailForm({ S, lang, siteKey, onSent }: { S: SignInCopy; lang: Lang; siteKey: string | null; onSent: (email: string) => void }) {
+function EmailForm({ S, lang, theme, siteKey, onSent }: { S: SignInCopy; lang: Lang; theme?: TurnstileTheme; siteKey: string | null; onSent: (email: string) => void }) {
   const [email, setEmail] = useState(() => prefillEmail(location.search))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const ts = useTurnstile(siteKey, 'login', lang)
+  const ts = useTurnstile(siteKey, 'login', lang, theme)
   const shown = error ?? (ts.problem === 'failed' ? S.checkFailed : ts.problem === 'unavailable' ? S.checkUnavailable : null)
 
   async function submit(e: FormEvent) {
@@ -208,7 +214,7 @@ export function LinkPage(props: SignInProps & { next?: () => string }) {
   )
 }
 
-/** /sign-in/not-invited and /sign-in/disabled: a refused sign-in (nothing was created). */
+/** <notInvitedPath> and <disabledPath> (default /sign-in/not-invited and /sign-in/disabled): a refused sign-in (nothing was created). */
 export function RefusedPage(props: SignInProps & { reason: 'not_invited' | 'account_disabled' }) {
   const S = useCopy(props)
   const signIn = signInPathOf(props)

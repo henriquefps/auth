@@ -4,14 +4,17 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, authConfig } from './client.ts'
 import { DEFAULT_SIGN_IN_PATH } from '../src/next-path.ts'
 import { interestCopy, type InterestCopy, type Lang } from './copy.ts'
-import { AuthCard, button, cx, Heading, input, looksLikeEmail, Problem, spinner, useTurnstile } from './ui.tsx'
+import { AuthCard, button, cx, Heading, input, looksLikeEmail, Problem, spinner, useTurnstile, type TurnstileTheme } from './ui.tsx'
 
 export interface InterestProps {
   appName: string
   lang?: Lang
-  copy?: Partial<InterestCopy>
+  /** Any string; `privacy` may be a node (a link to the app's privacy page). */
+  copy?: Partial<Omit<InterestCopy, 'privacy'>> & { privacy?: ReactNode }
   /** The Turnstile site key; read from /api/auth/config when omitted. */
   siteKey?: string
+  /** The Turnstile widget's theme (default light). */
+  turnstileTheme?: TurnstileTheme
 }
 
 /** The form alone (for an app's own sheet or page). */
@@ -23,7 +26,7 @@ export function InterestForm(props: InterestProps) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const ts = useTurnstile(siteKey, 'interest', lang)
+  const ts = useTurnstile(siteKey, 'interest', lang, props.turnstileTheme)
   useEffect(() => {
     if (!props.siteKey) void authConfig().then((c) => setSiteKey(c?.turnstileSiteKey ?? null))
   }, [props.siteKey])

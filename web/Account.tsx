@@ -4,7 +4,7 @@ import { SignOutIcon, TrashIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { api } from './client.ts'
 import { accountCopy, type AccountCopy, type Lang } from './copy.ts'
-import { button, cx, input, Problem, spinner } from './ui.tsx'
+import { button, Confirm, cx, input, Problem, spinner } from './ui.tsx'
 
 export interface AccountActionsProps {
   lang?: Lang
@@ -19,6 +19,7 @@ export function AccountActions(props: AccountActionsProps) {
   const C = { ...accountCopy(props.lang ?? 'en'), ...props.copy }
   const [busy, setBusy] = useState<'all' | 'delete' | null>(null)
   const [asking, setAsking] = useState(false)
+  const [confirmAll, setConfirmAll] = useState(false)
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
   const leave = async () => {
@@ -47,9 +48,13 @@ export function AccountActions(props: AccountActionsProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <button type="button" className={cx(button.outline, 'w-full sm:w-fit')} onClick={signOutAll} disabled={busy !== null}>
-          {busy === 'all' ? spinner : <SignOutIcon className="size-5" />}{C.signOutAll}
-        </button>
+        {!confirmAll ? (
+          <button type="button" className={cx(button.outline, 'w-full sm:w-fit')} onClick={() => setConfirmAll(true)} disabled={busy !== null}>
+            <SignOutIcon className="size-5" />{C.signOutAll}
+          </button>
+        ) : (
+          <Confirm text={C.signOutAllConfirm} confirm={C.signOutAll} cancel={C.cancel} onConfirm={signOutAll} onCancel={() => setConfirmAll(false)} busy={busy === 'all'} />
+        )}
         <p className="text-sm text-muted-foreground">{C.signOutAllText}</p>
       </div>
       {!asking ? (

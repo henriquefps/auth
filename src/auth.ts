@@ -36,6 +36,10 @@ export interface AuthConfig {
   firebaseProjectId?: string
   /** The web sign-in page (default /sign-in): the magic link goes to <signInPath>/link?token=, invites to <signInPath>?email=. */
   signInPath?: string
+  /** Where a refused sign-in of an e-mail without an invite goes (default <signInPath>/not-invited): the 403's `to`. */
+  notInvitedPath?: string
+  /** Where a refused sign-in of a disabled account goes (default <signInPath>/disabled): the 403's `to`. */
+  disabledPath?: string
   /** POST /api/interest and the admin's interest list (default true). */
   interest?: boolean
   /** The local dev helper's default account (POST /api/auth/dev without an e-mail). */
@@ -99,6 +103,13 @@ function compile(path: string): RegExp {
 export function createAuth(config: AuthConfig) {
   if (!/^[a-z0-9-]{1,32}$/.test(config.app)) throw new Error('createAuth: app must be [a-z0-9-]{1,32}.')
   const cfg = { signInPath: DEFAULT_SIGN_IN_PATH, interest: true, ...config }
+  for (const p of [cfg.signInPath, cfg.notInvitedPath, cfg.disabledPath]) {
+    if (p !== undefined && !/^\/(?!\/)/.test(p)) throw new Error('createAuth: signInPath, notInvitedPath and disabledPath must start with one /.')
+  }
+  const refusalTo = {
+    not_invited: cfg.notInvitedPath ?? `${cfg.signInPath}/not-invited`,
+    account_disabled: cfg.disabledPath ?? `${cfg.signInPath}/disabled`,
+  }
   const { app, appName, firebaseProjectId: projectId, hooks = {} } = cfg
   const emailCfg = cfg.email ?? {}
   // Default sender: login@ the host of APP_ORIGIN.
@@ -118,8 +129,9 @@ export function createAuth(config: AuthConfig) {
     r.headers.set('retry-after', String(Math.ceil(waitMs / 1000)))
     return r
   }
+  /** The 403 of a refused sign-in; `to` is the app's page for it. */
   const refused = (reason: 'not_invited' | 'account_disabled') =>
-    errorResponse(403, reason, reason === 'not_invited' ? 'This e-mail has no invite yet.' : 'This account is disabled.')
+    json(403, { code: reason, message: reason === 'not_invited' ? 'This e-mail has no invite yet.' : 'This account is disabled.', to: refusalTo[reason] })
 
   /** Opens a session for `user` (a new id; the one the browser had, if any, is deleted) and answers with its cookie. */
   async function signedIn(c: Ctx, user: User, method: SessionMethod): Promise<Response> {
