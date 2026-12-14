@@ -1,5 +1,5 @@
 // The admin's user management (routes under /api/admin, admin-only: the role is read from D1 on every request):
-// people (paged, disable / enable), invites (add, remove, send the invite e-mail), the interest list (invite, remove),
+// people (paged, disable / enable), invites (add, with or without the e-mail; remove; send the invite e-mail), the interest list (invite, remove),
 // the sign-up policy and the daily e-mail cap, and the audit log of those actions (admin_actions).
 //
 // AUDIT: a change that is only D1 writes writes its audit row in the same batch. The invite e-mail (a send outside
@@ -122,6 +122,17 @@ export function adminRoutes(x: Internals): Route[] {
     return { emailedAt: at, emailCount: count, nextAt: new Date(now + INVITE_EMAIL_EVERY_MS).toISOString() }
   }
 
+  /** The invite e-mail for an invite just made; one that cannot go now keeps the invite and says why (emailError). */
+  async function emailNewInvite(c: SignedCtx, invite: AdminInvite) {
+    try {
+      const sent = await sendInviteEmail(c, invite.id)
+      return { invite: { ...invite, emailedAt: sent.emailedAt, emailCount: sent.emailCount }, emailed: true, emailError: null }
+    } catch (e) {
+      if (e instanceof ApiError) return { invite, emailed: false, emailError: e.code }
+      throw e
+    }
+  }
+
   const interestRow = (db: D1Database, id: number) => db.prepare('SELECT id, email, created_at FROM interest_signups WHERE id = ?').bind(id).first<InterestRow>()
   const needInterest = () => { if (!config.interest) throw notFound('No such route.') }
 
@@ -175,7 +186,16 @@ export function adminRoutes(x: Internals): Route[] {
         .map((i) => ({ id: i.id, email: i.email, invitedBy: i.invited_by, createdAt: i.created_at, acceptedAt: i.accepted_at, emailedAt: i.emailed_at ?? null, emailCount: num(i.email_count) }))
       return json(200, { invites, policy: policyOf(pol), magicLinkDailyCap: links.cap, magicLinksSentToday: links.sent })
     }),
-    r('POST', '/api/admin/invites', async (c) => json(200, await addInvite(c, (await readJson(c.request, 'invalid_email')).email))),
+    // The invite, and with sendEmail: true also its e-mail: the answer is the invite plus emailed and emailError (the
+    // code of an e-mail that cannot go now; the invite stays).
+    r('POST', '/api/admin/invites', async (c) => {
+      const { email, sendEmail = false } = await readJson(c.request, 'invalid_email')
+      if (typeof sendEmail !== 'boolean') throw new ApiError(400, 'invalid_body', 'sendEmail must be true or false.')
+      const invite = await addInvite(c, email)
+      if (!sendEmail) return json(200, invite)
+      const r = await emailNewInvite(c, invite)
+      return json(200, { ...r.invite, emailed: r.emailed, emailError: r.emailError })
+    }),
     r('DELETE', '/api/admin/invites/:id', async (c) => {
       const id = idParam(c.params.id)
       const row = await c.db.prepare('SELECT email, accepted_at FROM invites WHERE id = ?').bind(id).first<{ email: string; accepted_at: string | null }>()
@@ -239,14 +259,7 @@ export function adminRoutes(x: Internals): Route[] {
         if (!i) throw e
         invite = { id: i.id, email: row.email, invitedBy: null, createdAt: i.created_at, acceptedAt: i.accepted_at, emailedAt: i.emailed_at, emailCount: num(i.email_count) }
       }
-      if (!sendEmail) return json(200, { invite, emailed: false, emailError: null })
-      try {
-        const sent = await sendInviteEmail(c, invite.id)
-        return json(200, { invite: { ...invite, emailedAt: sent.emailedAt, emailCount: sent.emailCount }, emailed: true, emailError: null })
-      } catch (e) {
-        if (e instanceof ApiError) return json(200, { invite, emailed: false, emailError: e.code })
-        throw e
-      }
+      return json(200, sendEmail ? await emailNewInvite(c, invite) : { invite, emailed: false, emailError: null })
     }),
     // Removes an address from the list (the audit row has the id, never the address).
     r('DELETE', '/api/admin/interest/:id', async (c) => {

@@ -9,7 +9,7 @@ import { button, Confirm, cx, input, Problem, spinner } from './ui.tsx'
 export interface AccountActionsProps {
   lang?: Lang
   copy?: Partial<AccountCopy>
-  /** The app's own steps before leaving (forget the push device, clear its caches). */
+  /** The app's own steps, run before signing out everywhere or deleting (forget the push device, clear its caches). If it rejects, nothing is done. */
   before?: () => Promise<unknown>
   /** Where to go once signed out or deleted (default "/"). */
   to?: string
@@ -22,14 +22,23 @@ export function AccountActions(props: AccountActionsProps) {
   const [confirmAll, setConfirmAll] = useState(false)
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const leave = async () => {
-    await props.before?.().catch(() => {})
-    location.replace(props.to ?? '/')
+  /** The app's `before`, then the action; false (and the error shown) when `before` rejects. */
+  const ready = async () => {
+    try {
+      await props.before?.()
+      return true
+    } catch {
+      setBusy(null)
+      setError(C.error)
+      return false
+    }
   }
+  const leave = () => location.replace(props.to ?? '/')
 
   async function signOutAll() {
     setBusy('all')
     setError(null)
+    if (!(await ready())) return
     const r = await api('POST', '/api/auth/logout-all')
     if (r.status === 204) return leave()
     setBusy(null)
@@ -39,6 +48,7 @@ export function AccountActions(props: AccountActionsProps) {
   async function remove() {
     setBusy('delete')
     setError(null)
+    if (!(await ready())) return
     const r = await api('DELETE', '/api/me', { confirmEmail: typed })
     if (r.status === 204) return leave()
     setBusy(null)

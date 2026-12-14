@@ -22,12 +22,22 @@ Each feature stays off, and fails closed, until its secret is set.
 Install it as a git dependency pinned to a tag:
 
 ```json
-"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.3.0" }
+"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.4.0" }
 ```
 
 `npm install` and `npm ci` need no token. The package ships its TypeScript source (no build step): the app's
 `tsconfig.json` needs `"allowImportingTsExtensions": true` and `"moduleResolution": "bundler"`, and the Worker bundler
 (Wrangler / esbuild) and Vite read `.ts` / `.tsx` from `node_modules` as they are.
+
+To upgrade, install the new tag. npm 12 updates a locked git dependency only when git dependencies are allowed for
+it, so pass `--allow-git=all` (or put `allow-git=all` in the app's `.npmrc`):
+
+```sh
+npm install github:henriquefps/auth#v0.4.0 --allow-git=all
+```
+
+This rewrites `package.json` and `package-lock.json`; commit both. `npm ci` installs the locked tag with
+`allow-git=root`, so CI and deploys need nothing more. Then read the release notes for a new migration file.
 
 Peer dependencies of the web part only: `react` 19, `@phosphor-icons/react` 2 and, for Google, `firebase` 12.
 
@@ -160,8 +170,15 @@ Google takes `languageCode` (default `en`).
 `SignInPage`, `InterestForm` and `InterestPage` take `turnstileTheme`: `light` (default), `dark` or `auto` (follows the
 browser). `InterestForm`'s `copy.privacy` may be a React node, e.g. a link to the app's privacy page.
 
-Removing an invite or a waiting-list entry (`AdminAccess`) and signing out everywhere (`AccountActions`) ask for a
-confirmation first; deleting the account asks for the account's e-mail.
+Removing an invite or a waiting-list entry and opening sign-up to everyone (`AdminAccess`), and signing out everywhere
+(`AccountActions`), ask for a confirmation first; deleting the account asks for the account's e-mail.
+
+`AdminAccess` says when an action worked (added, removed, sent, saved), sends the invite e-mail together with a new
+invite unless its checkbox is cleared, and keeps an invite's send button disabled for 24 hours after its last e-mail,
+showing when it can go again (the Worker refuses earlier sends with `429 too_soon`).
+
+`AccountActions` runs the app's `before` (forget the push device, clear caches) before signing out everywhere or
+deleting the account; if `before` rejects, the action does not run and the error is shown.
 
 The pages render one card that fills a flex column: put them in the app's public layout, or in a
 `min-h-dvh flex flex-col` wrapper.
@@ -237,9 +254,13 @@ Routes it answers (mount the app's own route of the same path *before* `auth.han
 | `POST /api/interest` | public: the interest form (`interest: false` turns it off) |
 | `GET /api/me` · `DELETE /api/me` · `POST /api/auth/logout-all` | signed in |
 | `GET /api/admin/users` · `POST /api/admin/users/:id/disable` | admin |
-| `GET,POST /api/admin/invites` · `DELETE /api/admin/invites/:id` · `POST /api/admin/invites/:id/email` | admin |
+| `GET,POST /api/admin/invites` (`email`, `sendEmail`) · `DELETE /api/admin/invites/:id` · `POST /api/admin/invites/:id/email` | admin |
 | `GET /api/admin/interest` · `POST /api/admin/interest/:id/invite` · `DELETE /api/admin/interest/:id` | admin |
 | `PUT /api/admin/settings` (`signupPolicy`, `magicLinkDailyCap`) · `GET /api/admin/actions` | admin |
+
+`POST /api/admin/invites` with `sendEmail: true` also sends the invite e-mail and adds `emailed` and `emailError` (the
+code of an e-mail that cannot go now; the invite stays) to the invite it answers. The invite e-mail goes to the same
+invite at most once every 24 hours (`invites.emailed_at`): an earlier send is `429 too_soon`.
 
 Errors are `{ code, message }` with the HTTP status. A refused sign-in (403 `not_invited` or `account_disabled`) also
 has `to`, the app's page for it (`notInvitedPath` / `disabledPath`).
@@ -252,7 +273,7 @@ npm run typecheck
 npm test          # inside workerd, with a local D1 and the migrations applied
 ```
 
-Tag a release only after its pull request is merged: `git tag v0.3.0 && git push origin v0.3.0`.
+Tag a release only after its pull request is merged: `git tag v0.4.0 && git push origin v0.4.0`.
 
 ## License
 

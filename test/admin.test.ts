@@ -169,6 +169,22 @@ describe('the invite e-mail', () => {
     expect(log.map((a: any) => a.details)).toEqual([{ outcome: 'sent', count: 2 }, { outcome: 'sent', count: 1 }])
   })
 
+  it('adding an invite with sendEmail: true sends it and starts the 24-hour hold; without a provider the invite stays and says why', async () => {
+    const mail = fakeMail()
+    const A = admin()
+    const t0 = Date.now()
+    const added = await A.call('POST', '/api/admin/invites', { email: 'nova@example.com', sendEmail: true }, { deps: { email: mail.sender, now: () => t0 } })
+    expect(added.json).toMatchObject({ email: 'nova@example.com', emailed: true, emailError: null, emailCount: 1, emailedAt: new Date(t0).toISOString() })
+    expect(mail.sent.map((m) => m.to)).toEqual(['nova@example.com'])
+    const again = await A.call('POST', `/api/admin/invites/${added.json.id}/email`, undefined, { deps: { email: mail.sender, now: () => t0 + 86400_000 - 1 } })
+    expect([again.status, again.json.code]).toEqual([429, 'too_soon'])
+    expect(mail.sent).toHaveLength(1)
+    expect((await A.call('GET', '/api/admin/invites')).json.invites[0]).toMatchObject({ emailedAt: new Date(t0).toISOString(), emailCount: 1 })
+    expect((await A.call('POST', '/api/admin/invites', { email: 'outra@example.com', sendEmail: true })).json).toMatchObject({ email: 'outra@example.com', emailed: false, emailError: 'unavailable' })
+    expect((await A.call('POST', '/api/admin/invites', { email: 'mais@example.com', sendEmail: 'yes' })).json.code).toBe('invalid_body')
+    expect(await count('invites')).toBe(2)
+  })
+
   it('a refusal gives the claim back (no 24 hours, no cap count); a timeout keeps it', async () => {
     const A = admin()
     const inv = (await A.call('POST', '/api/admin/invites', { email: 'nova@example.com' })).json

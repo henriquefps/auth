@@ -14,7 +14,9 @@ export const button = {
   outline: `${base} h-11 px-4 text-base border-border bg-background shadow-xs hover:bg-muted hover:text-foreground`,
   ghost: `${base} h-11 px-4 text-base hover:bg-muted hover:text-foreground`,
   small: `${base} h-8 px-3 text-sm border-border bg-background hover:bg-muted`,
-  danger: `${base} h-11 px-5 text-base bg-destructive text-white hover:bg-destructive/90`,
+  // text-background: themes keep destructive at 4.5:1 against the background in light and dark (white fails on dark's light
+  // red). The hover is a ring, so the colours never mix to below 4.5:1.
+  danger: `${base} h-11 px-5 text-base bg-destructive text-background hover:ring-3 hover:ring-destructive/30`,
 }
 export const input =
   'h-11 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive'
