@@ -22,7 +22,7 @@ Each feature stays off, and fails closed, until its secret is set.
 Install it as a git dependency pinned to a tag:
 
 ```json
-"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.4.0" }
+"dependencies": { "@henriquefps/auth": "github:henriquefps/auth#v0.5.0" }
 ```
 
 `npm install` and `npm ci` need no token. The package ships its TypeScript source (no build step): the app's
@@ -33,7 +33,7 @@ To upgrade, install the new tag. npm 12 updates a locked git dependency only whe
 it, so pass `--allow-git=all` (or put `allow-git=all` in the app's `.npmrc`):
 
 ```sh
-npm install github:henriquefps/auth#v0.4.0 --allow-git=all
+npm install github:henriquefps/auth#v0.5.0 --allow-git=all
 ```
 
 This rewrites `package.json` and `package-lock.json`; commit both. `npm ci` installs the locked tag with
@@ -173,12 +173,20 @@ browser). `InterestForm`'s `copy.privacy` may be a React node, e.g. a link to th
 Removing an invite or a waiting-list entry and opening sign-up to everyone (`AdminAccess`), and signing out everywhere
 (`AccountActions`), ask for a confirmation first; deleting the account asks for the account's e-mail.
 
-`AdminAccess` says when an action worked (added, removed, sent, saved), sends the invite e-mail together with a new
-invite unless its checkbox is cleared, and keeps an invite's send button disabled for 24 hours after its last e-mail,
-showing when it can go again (the Worker refuses earlier sends with `429 too_soon`).
+`AdminAccess` says whether an action worked (added, removed, sent, saved) next to the form or row that caused it,
+sends the invite e-mail together with a new invite unless its checkbox is cleared, and keeps an invite's send button
+disabled for 24 hours after its last e-mail, showing when it can go again (the Worker refuses earlier sends with
+`429 too_soon`). Invites are grouped into pending and accepted, each with who sent it and when it was accepted; the
+sign-up policy and the daily e-mail cap carry a short hint. Rows wrap on a narrow screen: the full e-mail stays
+readable and the buttons move to their own line.
+
+`AdminUsers` and `AdminAccess` take `refreshKey`: change it (a counter, a timestamp) and they fetch their data again,
+e.g. after the app changed an invite or a person outside them.
 
 `AccountActions` runs the app's `before` (forget the push device, clear caches) before signing out everywhere or
-deleting the account; if `before` rejects, the action does not run and the error is shown.
+deleting the account; if `before` rejects, the action does not run and the error is shown. `before` runs ahead of the
+action, so it must not navigate away (no `location.assign`, no router redirect): leave the page and the action never
+runs. The component itself goes to `to` (default `/`) once the action is done.
 
 The pages render one card that fills a flex column: put them in the app's public layout, or in a
 `min-h-dvh flex flex-col` wrapper.
@@ -273,7 +281,7 @@ npm run typecheck
 npm test          # inside workerd, with a local D1 and the migrations applied
 ```
 
-Tag a release only after its pull request is merged: `git tag v0.4.0 && git push origin v0.4.0`.
+Tag a release only after its pull request is merged: `git tag v0.5.0 && git push origin v0.5.0`.
 
 ## License
 
