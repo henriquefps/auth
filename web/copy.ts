@@ -67,11 +67,13 @@ export type InterestCopy = ReturnType<typeof interestCopy>
 export function accountCopy(lang: Lang) {
   return lang === 'en' ? {
     signOutAll: 'Sign out everywhere', signOutAllText: 'Every device signed in to this account is signed out, this one included.',
+    signOutAllConfirm: 'Sign out of every device, this one included?',
     deleteTitle: 'Delete my account', deleteText: 'Your account and everything in it are deleted for good. Type your e-mail to confirm.',
     deleteButton: 'Delete my account for good', confirmLabel: 'Your e-mail', mismatch: 'Type the e-mail of this account.',
     lastAdmin: 'You are the only admin: make someone else admin first.', error: 'Something went wrong. Try again.', busy: 'Working…', cancel: 'Cancel',
   } : {
     signOutAll: 'Sair de todos os aparelhos', signOutAllText: 'Todos os aparelhos com esta conta saem, este também.',
+    signOutAllConfirm: 'Sair de todos os aparelhos, este também?',
     deleteTitle: 'Apagar minha conta', deleteText: 'Sua conta e tudo o que há nela são apagados para sempre. Digite seu e-mail para confirmar.',
     deleteButton: 'Apagar minha conta para sempre', confirmLabel: 'Seu e-mail', mismatch: 'Digite o e-mail desta conta.',
     lastAdmin: 'Você é a única pessoa admin: torne outra pessoa admin antes.', error: 'Algo deu errado. Tente de novo.', busy: 'Aguarde…', cancel: 'Cancelar',
@@ -85,7 +87,10 @@ export function adminCopy(lang: Lang) {
     disable: 'Disable', enable: 'Enable', disabled: 'Disabled', you: 'you', prev: 'Previous', next: 'Next', page: (p: number, n: number) => `Page ${p} of ${n}`,
     signup: 'Who can create an account', inviteOnly: 'By invite only', open: 'Anyone with a verified e-mail', cap: 'Sign-in e-mails a day', capHint: (sent: number) => `${sent} sent in the last 24 hours`, save: 'Save',
     invites: 'Invites', invite: 'Invite', invitePlaceholder: 'person@example.com', pending: 'Pending', accepted: 'Accepted', sendEmail: 'Send invite e-mail', resend: 'Send again',
-    remove: 'Remove', emailed: (n: number) => (n === 1 ? 'e-mailed once' : `e-mailed ${n} times`), none: 'Nothing here yet.',
+    remove: 'Remove', cancel: 'Cancel',
+    removeInvite: (email: string) => `Remove the invite of ${email}? They can no longer sign up with it.`,
+    removeInterest: (email: string) => `Remove ${email} from the waiting list?`,
+    emailed: (n: number) => (n === 1 ? 'e-mailed once' : `e-mailed ${n} times`), none: 'Nothing here yet.',
     interest: 'Waiting list', interestCount: (total: number, week: number) => `${total} in all, ${week} in the last 7 days`,
     errors: {
       invalid_email: 'Check the e-mail.', already_member: 'This e-mail already has an account.', already_invited: 'This e-mail is already invited.',
@@ -98,7 +103,10 @@ export function adminCopy(lang: Lang) {
     disable: 'Desativar', enable: 'Reativar', disabled: 'Desativada', you: 'você', prev: 'Anterior', next: 'Próxima', page: (p: number, n: number) => `Página ${p} de ${n}`,
     signup: 'Quem pode criar conta', inviteOnly: 'Só por convite', open: 'Qualquer pessoa com e-mail verificado', cap: 'E-mails de acesso por dia', capHint: (sent: number) => `${sent} enviados nas últimas 24 horas`, save: 'Salvar',
     invites: 'Convites', invite: 'Convidar', invitePlaceholder: 'pessoa@exemplo.com', pending: 'Pendente', accepted: 'Aceito', sendEmail: 'Enviar e-mail de convite', resend: 'Enviar de novo',
-    remove: 'Remover', emailed: (n: number) => (n === 1 ? 'e-mail enviado uma vez' : `e-mail enviado ${n} vezes`), none: 'Nada aqui ainda.',
+    remove: 'Remover', cancel: 'Cancelar',
+    removeInvite: (email: string) => `Remover o convite de ${email}? Esse e-mail não poderá mais criar conta com ele.`,
+    removeInterest: (email: string) => `Remover ${email} da lista de interesse?`,
+    emailed: (n: number) => (n === 1 ? 'e-mail enviado uma vez' : `e-mail enviado ${n} vezes`), none: 'Nada aqui ainda.',
     interest: 'Lista de interesse', interestCount: (total: number, week: number) => `${total} no total, ${week} nos últimos 7 dias`,
     errors: {
       invalid_email: 'Confira o e-mail.', already_member: 'Este e-mail já tem conta.', already_invited: 'Este e-mail já foi convidado.',

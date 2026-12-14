@@ -8,12 +8,12 @@ import { loadTurnstile } from './client.ts'
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
 const base =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 export const button = {
   primary: `${base} h-11 px-5 text-base bg-primary text-primary-foreground hover:bg-primary/80`,
-  outline: `${base} h-11 px-4 border-border bg-background shadow-xs hover:bg-muted hover:text-foreground`,
+  outline: `${base} h-11 px-4 text-base border-border bg-background shadow-xs hover:bg-muted hover:text-foreground`,
   ghost: `${base} h-11 px-4 text-base hover:bg-muted hover:text-foreground`,
-  small: `${base} h-8 px-3 border-border bg-background hover:bg-muted`,
+  small: `${base} h-8 px-3 text-sm border-border bg-background hover:bg-muted`,
   danger: `${base} h-11 px-5 text-base bg-destructive text-white hover:bg-destructive/90`,
 }
 export const input =
@@ -53,13 +53,28 @@ export function Problem({ children }: { children: ReactNode }) {
   )
 }
 
+/** The second step of a destructive action: what will happen, the danger button and cancel. */
+export function Confirm({ text, confirm, cancel, onConfirm, onCancel, busy }: { text: ReactNode; confirm: string; cancel: string; onConfirm: () => void; onCancel: () => void; busy?: boolean }) {
+  return (
+    <div role="alertdialog" className="flex w-full flex-col gap-3 rounded-lg border border-destructive/40 p-4">
+      <p className="text-sm text-pretty">{text}</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button type="button" className={button.danger} onClick={onConfirm} disabled={busy}>{busy ? spinner : null}{confirm}</button>
+        <button type="button" className={button.ghost} onClick={onCancel} disabled={busy}>{cancel}</button>
+      </div>
+    </div>
+  )
+}
+
 export const spinner = <span className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden />
 
 /**
  * A Turnstile widget (managed: usually no click). `token` is the current answer (one use: call `reset` after each
  * submit); `failed` / `unavailable` say why there is none.
  */
-export function useTurnstile(siteKey: string | null | undefined, action: string, lang: string) {
+export type TurnstileTheme = 'light' | 'dark' | 'auto'
+
+export function useTurnstile(siteKey: string | null | undefined, action: string, lang: string, theme: TurnstileTheme = 'light') {
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<string | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -71,7 +86,7 @@ export function useTurnstile(siteKey: string | null | undefined, action: string,
       .then((ts) => {
         if (!live || !box.current || widget.current) return
         widget.current = ts.render(box.current, {
-          sitekey: siteKey, action, theme: 'light', language: lang.toLowerCase(), size: 'flexible',
+          sitekey: siteKey, action, theme, language: lang.toLowerCase(), size: 'flexible',
           callback: (t: string) => { setToken(t); setProblem(null) },
           'expired-callback': () => setToken(null),
           'error-callback': () => { setToken(null); setProblem('failed') },
@@ -83,7 +98,7 @@ export function useTurnstile(siteKey: string | null | undefined, action: string,
       if (widget.current) window.turnstile?.remove(widget.current)
       widget.current = null
     }
-  }, [siteKey, action, lang])
+  }, [siteKey, action, lang, theme])
   const reset = () => {
     setToken(null)
     if (widget.current) window.turnstile?.reset(widget.current)

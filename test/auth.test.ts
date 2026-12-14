@@ -253,6 +253,31 @@ describe('magic link', () => {
     expect(safeNextPath('/sign-in', blockedNextFor('/login'))).toBe('/sign-in')
   })
 
+  it('custom refusal paths: the 403 points to them and ?next= may not go there', async () => {
+    const custom = createAuth({ app: 'example', appName: 'Example', signInPath: '/login', notInvitedPath: '/waitlist/closed', disabledPath: '/blocked' })
+    const dev = async (email: string) => {
+      const res = await custom.handle(new Request(`${LOCAL}/api/auth/dev`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) }),
+        { ...env, DEV_SIGN_IN: '1' }, { waitUntil: () => {} })
+      return { status: res!.status, json: await res!.json() as any }
+    }
+    expect(await dev('nobody@example.com')).toEqual({ status: 403, json: { code: 'not_invited', message: expect.any(String), to: '/waitlist/closed' } })
+    await newUser('off@example.com')
+    await db().prepare("UPDATE users SET disabled_at = '2030-01-01T00:00:00.000Z' WHERE email = 'off@example.com'").run()
+    expect(await dev('off@example.com')).toEqual({ status: 403, json: { code: 'account_disabled', message: expect.any(String), to: '/blocked' } })
+    // Only signInPath given: both stay under it.
+    const under = createAuth({ app: 'example', appName: 'Example', signInPath: '/login' })
+    const r = await under.handle(new Request(`${LOCAL}/api/auth/dev`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'nobody@example.com' }) }),
+      { ...env, DEV_SIGN_IN: '1' }, { waitUntil: () => {} })
+    expect(((await r!.json()) as any).to).toBe('/login/not-invited')
+    const blocked = blockedNextFor('/login', '/waitlist/closed', '/blocked')
+    expect(blocked).toEqual(['login', 'waitlist', 'blocked', 'api', '__', 'cdn-cgi'])
+    expect(safeNextPath('/blocked', blocked)).toBe('/')
+    expect(safeNextPath('/waitlist/closed?x=1', blocked)).toBe('/')
+    expect(safeNextPath('/notes', blocked)).toBe('/notes')
+    expect(() => createAuth({ app: 'example', appName: 'Example', disabledPath: 'blocked' })).toThrow(/start with one \//)
+    expect(() => createAuth({ app: 'example', appName: 'Example', notInvitedPath: '//evil.example.com' })).toThrow(/start with one \//)
+  })
+
   it('single use (also when confirmed twice at once) and 15 minutes', async () => {
     const mail = fakeMail()
     await send(OWNER, { auth: { email: mail.sender } })
@@ -420,6 +445,26 @@ describe('magic link', () => {
     expect(m.html).not.toContain('<script>')
     expect(m.html).toContain('&quot;&gt;&lt;script&gt;')
   })
+
+  it('the e-mail palette and font: the neutral greys and system fonts by default, the app\'s own when set, unsafe values ignored', () => {
+    const url = 'https://example.com/sign-in/link?token=a'
+    const plain = magicLinkMessage('Example', {}, 'a@example.com', url, 'en').html
+    for (const v of ['#f4f4f5', '#18181b', '#52525b', '#e4e4e7', "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"]) expect(plain).toContain(v)
+    const brand = { textColor: '#111111', mutedColor: '#666666', borderColor: '#dddddd', backgroundColor: '#fafaf9', fontFamily: "Inter, 'Helvetica Neue', sans-serif" }
+    for (const html of [magicLinkMessage('Example', { brand }, 'a@example.com', url, 'en').html, inviteMessage('Example', { brand }, 'a@example.com', url).html]) {
+      expect(html).toContain(`background:#fafaf9;font-family:Inter, 'Helvetica Neue', sans-serif;color:#111111;`)
+      expect(html).toContain('border:1px solid #dddddd')
+      expect(html).toContain('color:#666666')
+      for (const v of ['#f4f4f5', '#18181b', '#52525b', '#e4e4e7', 'Segoe UI']) expect(html).not.toContain(v)
+    }
+    const bad = magicLinkMessage('Example', { brand: { textColor: 'red;x:y', fontFamily: 'x;}</style><script>' } }, 'a@example.com', url, 'en').html
+    expect(bad).toContain("font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#18181b;")
+    expect(bad).not.toContain('<script>')
+    // A custom template gets the whole palette.
+    let seen: unknown
+    magicLinkMessage('Example', { brand, magicLinkTemplate: (i) => { seen = i.brand; return { subject: '', text: '', html: '' } } }, 'a@example.com', url, 'en')
+    expect(seen).toEqual({ color: DEFAULT_BRAND_COLOR, logoUrl: '', ...brand })
+  })
 })
 
 // ---------------------------------------------------------------- Google (Firebase ID tokens)
@@ -495,6 +540,7 @@ describe('sign-up policy and disabled users', () => {
     const r = await call('POST', '/api/auth/google', { idToken: await idToken('estranha@example.com') })
     expect(r.status).toBe(403)
     expect(r.json.code).toBe('not_invited')
+    expect(r.json.to).toBe('/sign-in/not-invited')
     expect(r.cookie).toBeNull()
     expect(await db().prepare('SELECT (SELECT COUNT(*) FROM users) u, (SELECT COUNT(*) FROM sessions) s').first()).toEqual({ u: 1, s: 0 })
     // The admin invites them (Convites).
@@ -543,6 +589,7 @@ describe('sign-up policy and disabled users', () => {
     const g = await call('POST', '/api/auth/google', { idToken: await idToken('friend@example.com') })
     expect(g.status).toBe(403)
     expect(g.json.code).toBe('account_disabled')
+    expect(g.json.to).toBe('/sign-in/disabled')
     const users = (await A.call('GET', '/api/admin/users')).json.users
     expect(users.find((u: any) => u.id === friend.id)).toMatchObject({ disabledAt: expect.any(String), sessions: 0 })
     // Not oneself, not an admin, a boolean only.

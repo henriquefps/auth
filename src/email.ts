@@ -1,6 +1,6 @@
 // The magic-link and invite e-mails. The provider sits behind EmailSender (Resend by default, a fake in tests, a dev
 // outbox on localhost). Plain text and HTML (one card on a tinted background, the app's brand colour), in English or
-// pt-BR; every string, the colours, the logo, or the whole template can be changed per app.
+// pt-BR; every string, the colours, the font, the logo, or the whole template can be changed per app.
 import type { AuthEnv as Env } from './types.ts'
 
 export interface EmailMessage { to: string; subject: string; text: string; html: string }
@@ -107,6 +107,13 @@ export interface Brand {
   color?: string
   /** An https image (square, shown 28px) next to the app name; default a rounded square in the brand colour. */
   logoUrl?: string
+  /** The neutral palette (hex). Defaults: text #18181b, muted text #52525b, border #e4e4e7, page background #f4f4f5. */
+  textColor?: string
+  mutedColor?: string
+  borderColor?: string
+  backgroundColor?: string
+  /** The CSS font-family (letters, digits, spaces, commas, hyphens, single quotes). Default: the system UI fonts. */
+  fontFamily?: string
 }
 
 /** The per-app e-mail settings (createAuth's `email`). Everything is optional. */
@@ -181,38 +188,47 @@ const INVITE = (app: string, site: string): Record<EmailLang, InviteText> => ({
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
 
-/** Neutral greys (light): tinted background, card, text, muted text, border. The brand colour is per app. */
-const C = { bg: '#f4f4f5', card: '#ffffff', text: '#18181b', muted: '#52525b', border: '#e4e4e7' }
+/** The card is always white; the brand colour and the neutral palette are per app (Brand), these greys by default. */
+const CARD = '#ffffff'
 export const DEFAULT_BRAND_COLOR = '#27272a'
+const DEFAULT_FONT_FAMILY = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+const hex = (v: string | undefined, fallback: string) => (/^#[0-9a-f]{3,8}$/i.test(v ?? '') ? v! : fallback)
 const brandOf = (b: Brand = {}): Required<Brand> => ({
-  color: /^#[0-9a-f]{3,8}$/i.test(b.color ?? '') ? b.color! : DEFAULT_BRAND_COLOR,
+  color: hex(b.color, DEFAULT_BRAND_COLOR),
   logoUrl: /^https:\/\//.test(b.logoUrl ?? '') ? b.logoUrl! : '',
+  textColor: hex(b.textColor, '#18181b'),
+  mutedColor: hex(b.mutedColor, '#52525b'),
+  borderColor: hex(b.borderColor, '#e4e4e7'),
+  backgroundColor: hex(b.backgroundColor, '#f4f4f5'),
+  // Only letters, digits, spaces, commas, hyphens and single quotes: it cannot leave the declaration or the attribute.
+  fontFamily: /^[\w\s,'-]{1,200}$/.test(b.fontFamily ?? '') ? b.fontFamily! : DEFAULT_FONT_FAMILY,
 })
 
 /** The card around `body`: logo and app name above, footer below. Every string is escaped by the caller. */
 function layout(i: { lang: EmailLang; subject: string; preheader: string; appName: string; brand: Required<Brand>; footer: string }, body: string): string {
+  const b = i.brand
   const logo = i.brand.logoUrl
     ? `<img src="${escapeHtml(i.brand.logoUrl)}" width="28" height="28" alt="" style="border-radius:8px;vertical-align:middle">`
     : `<span style="display:inline-block;width:28px;height:28px;border-radius:8px;background:${i.brand.color};vertical-align:middle"></span>`
   return `<!doctype html>
 <html lang="${i.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(i.subject)}</title></head>
-<body style="margin:0;padding:0;background:${C.bg};font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${C.text};line-height:1.5">
+<body style="margin:0;padding:0;background:${b.backgroundColor};font-family:${b.fontFamily};color:${b.textColor};line-height:1.5">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(i.preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg};padding:32px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${b.backgroundColor};padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
-<tr><td style="padding:0 4px 16px;font-size:18px;font-weight:600;color:${C.text}">${logo}&nbsp;&nbsp;${escapeHtml(i.appName)}</td></tr>
-<tr><td style="background:${C.card};border:1px solid ${C.border};border-radius:12px;padding:28px 24px">
+<tr><td style="padding:0 4px 16px;font-size:18px;font-weight:600;color:${b.textColor}">${logo}&nbsp;&nbsp;${escapeHtml(i.appName)}</td></tr>
+<tr><td style="background:${CARD};border:1px solid ${b.borderColor};border-radius:12px;padding:28px 24px">
 ${body}
 </td></tr>
-<tr><td style="padding:16px 4px 0;font-size:12px;color:${C.muted}">${escapeHtml(i.footer)}</td></tr>
+<tr><td style="padding:16px 4px 0;font-size:12px;color:${b.mutedColor}">${escapeHtml(i.footer)}</td></tr>
 </table></td></tr></table></body></html>`
 }
 
 const button = (url: string, label: string, color: string) =>
   `<p style="margin:0 0 20px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:${color};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px">${escapeHtml(label)}</a></p>`
 const eyebrow = (s: string, color: string) => `<p style="margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:${color}">${escapeHtml(s)}</p>`
-const small = (s: string, mb = 6) => `<p style="margin:0 0 ${mb}px;font-size:13px;color:${C.muted}">${escapeHtml(s)}</p>`
-const copyLine = (copy: string, url: string) => `<p style="margin:0;font-size:12px;color:${C.muted}">${escapeHtml(copy)}<br><span style="word-break:break-all">${escapeHtml(url)}</span></p>`
+const small = (s: string, muted: string, mb = 6) => `<p style="margin:0 0 ${mb}px;font-size:13px;color:${muted}">${escapeHtml(s)}</p>`
+const copyLine = (copy: string, url: string, muted: string) => `<p style="margin:0;font-size:12px;color:${muted}">${escapeHtml(copy)}<br><span style="word-break:break-all">${escapeHtml(url)}</span></p>`
 
 const defaultMagicLink: Template<MagicLinkText> = ({ url, lang, appName, brand, text: t }) => ({
   subject: t.subject,
@@ -221,9 +237,9 @@ const defaultMagicLink: Template<MagicLinkText> = ({ url, lang, appName, brand, 
     `${eyebrow(t.title, brand.color)}
 <p style="margin:0 0 20px;font-size:15px">${escapeHtml(t.intro)}</p>
 ${button(url, t.button, brand.color)}
-${small(t.expiry)}
-${small(t.ignore, 20)}
-${copyLine(t.copy, url)}`),
+${small(t.expiry, brand.mutedColor)}
+${small(t.ignore, brand.mutedColor, 20)}
+${copyLine(t.copy, url, brand.mutedColor)}`),
 })
 
 const defaultInvite: Template<InviteText> = ({ url, lang, appName, brand, text: t }) => {
@@ -237,9 +253,9 @@ const defaultInvite: Template<InviteText> = ({ url, lang, appName, brand, text: 
 <p style="margin:0 0 16px;font-size:15px">${escapeHtml(t.intro)}</p>
 ${items ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px">${items}</table>` : ''}
 ${button(url, t.button, brand.color)}
-${small(t.how)}
-${small(t.ignore, 20)}
-${copyLine(t.copy, url)}`),
+${small(t.how, brand.mutedColor)}
+${small(t.ignore, brand.mutedColor, 20)}
+${copyLine(t.copy, url, brand.mutedColor)}`),
   }
 }
 

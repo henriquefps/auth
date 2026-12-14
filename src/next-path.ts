@@ -5,8 +5,12 @@
 /** The web sign-in page when the app names none. */
 export const DEFAULT_SIGN_IN_PATH = '/sign-in'
 
-/** First path segments never redirected to: the sign-in page's, the API, Firebase's helper, Cloudflare's own. */
-export const blockedNextFor = (signInPath: string = DEFAULT_SIGN_IN_PATH) => [signInPath.split('/')[1] ?? '', 'api', '__', 'cdn-cgi']
+/**
+ * First path segments never redirected to: the sign-in page's, the API, Firebase's helper, Cloudflare's own, and those
+ * of any other path given (refusal pages outside the sign-in path).
+ */
+export const blockedNextFor = (signInPath: string = DEFAULT_SIGN_IN_PATH, ...more: (string | undefined)[]) =>
+  [...new Set([signInPath, ...more].map((p) => p?.split('/')[1] ?? '').filter(Boolean).concat('api', '__', 'cdn-cgi'))]
 export const BLOCKED_NEXT = blockedNextFor()
 
 export function safeNextPath(raw: string | null | undefined, blocked: readonly string[] = BLOCKED_NEXT): string {
